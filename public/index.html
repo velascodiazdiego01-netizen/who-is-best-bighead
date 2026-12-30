@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0A0B0E">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>WHO IS BEST BIGHEAD · Competición 1v1</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icons/icon.svg" alt="Who is Best Bighead" class="brand-icon">
+      <div class="brand-text">
+        <div class="brand-title" id="header-title">WHO IS BEST BIGHEAD</div>
+        <div class="brand-sub" id="header-season">Temporada 1 · 2026</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" class="sync-pill" id="sync-status-btn" data-status="disconnected" title="Estado de sincronización">
+        <span class="sync-dot"></span>
+        <span id="sync-status-text">Local</span>
+      </button>
+      <div class="role-switch" id="role-switch-pill" title="¿Quién está usando la app ahora?">
+        <span class="role-avatar-mini" id="header-role-avatar"></span>
+        <span>Soy</span>
+        <select id="active-role-select" aria-label="Jugador activo">
+          <option value="p1">Diego</option>
+          <option value="p2">Álvaro</option>
+          <option value="ref">Árbitro</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <nav class="nav-bar" aria-label="Navegación principal">
+      <button type="button" class="nav-btn active" data-view="dashboard">
+        <svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+        <span>General</span>
+      </button>
+      <button type="button" class="nav-btn" data-view="challenges">
+        <svg class="ico ico-lg" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        <span>Pruebas</span>
+      </button>
+      <button type="button" class="nav-btn" data-view="history">
+        <svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+        <span>Historial</span>
+        <span class="nav-badge hidden" id="nav-pending-badge">0</span>
+      </button>
+      <button type="button" class="nav-btn" data-view="stats">
+        <svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/></svg>
+        <span>Radar</span>
+      </button>
+      <button type="button" class="nav-btn" data-view="settings">
+        <svg class="ico ico-lg" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        <span>Ajustes</span>
+      </button>
+    </nav>
+
+    <main class="main-content">
+      <!-- ===== DASHBOARD ===== -->
+      <section id="view-dashboard" class="view active">
+        <div id="dashboard-pending-banner" class="alert-banner hidden">
+          <span class="alert-banner-text" id="dashboard-pending-text">Hay resultados pendientes de confirmar.</span>
+          <button type="button" class="btn btn-gold btn-sm" id="btn-go-confirm">Revisar</button>
+        </div>
+
+        <div id="referee-mode-slot"></div>
+
+        <div id="scheduled-fight-slot"></div>
+
+        <div class="hero-board" id="hero-board"></div>
+
+        <div id="draft-turn-bar"></div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">
+              <span>Progreso de Temporada</span>
+              <span class="text-gold" id="season-progress-pct" style="font-family:var(--font-mono);font-size:15px;">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="season-progress-fill" style="width:0%"></div>
+            </div>
+            <div class="section-sub mt-12" id="season-progress-caption">0 de 28 pruebas disputadas</div>
+            <div class="divider mt-16"></div>
+            <div id="dashboard-categories"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Últimos Duelos</span>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-see-all-history">Ver todo</button>
+            </div>
+            <div id="dashboard-recent"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== CHALLENGES ===== -->
+      <section id="view-challenges" class="view">
+        <div class="section-head">
+          <div>
+            <h1 class="section-title">Catálogo de Pruebas</h1>
+            <p class="section-sub">100 disciplinas oficiales en 6 categorías + todas las que queráis inventar.</p>
+          </div>
+          <div class="stack-btns">
+            <button type="button" class="btn btn-gold btn-sm" id="btn-open-roulette">Sorteo</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-new-challenge">+ Nueva prueba</button>
+          </div>
+        </div>
+
+        <div id="challenges-draft-bar"></div>
+
+        <div class="filter-bar">
+          <div class="chip-scroll" id="category-chips"></div>
+          <div class="search-row">
+            <input type="search" class="input" id="challenge-search" placeholder="Buscar prueba (ej. 5k, FIFA, ajedrez, boxeo...)">
+            <select class="select" id="challenge-status-filter" style="max-width:150px;">
+              <option value="all">Todas</option>
+              <option value="pending">Pendientes</option>
+              <option value="done">Jugadas</option>
+              <option value="queen">Reina x2</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="challenge-grid" id="challenges-list"></div>
+      </section>
+
+      <!-- ===== HISTORY ===== -->
+      <section id="view-history" class="view">
+        <div class="section-head">
+          <div>
+            <h1 class="section-title">Historial de Duelos</h1>
+            <p class="section-sub">Marcas oficiales, bonificaciones por hazaña y validación rival.</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-history-log">+ Registrar</button>
+        </div>
+
+        <div id="challenges-draft-bar"></div>
+
+        <div class="filter-bar">
+          <div class="search-row">
+            <select class="select" id="history-filter-status">
+              <option value="all">Todos los resultados</option>
+              <option value="pending">Pendientes de confirmar</option>
+              <option value="p1">Victorias J1</option>
+              <option value="p2">Victorias J2</option>
+              <option value="draw">Empates</option>
+              <option value="bonus">Con bonus hazaña</option>
+            </select>
+            <select class="select" id="history-filter-cat">
+              <option value="all">Todas las categorías</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="history-list" id="history-list"></div>
+      </section>
+
+      <!-- ===== STATS / RADAR ===== -->
+      <section id="view-stats" class="view">
+        <div class="section-head">
+          <div>
+            <h1 class="section-title">Análisis Overall</h1>
+            <p class="section-sub">Dominio por disciplinas, evolución temporal e insignias.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title"><span>Radar por Categorías</span></div>
+            <div id="radar-chart-container"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Telemetría de Puntos</span></div>
+            <div id="progression-chart-container"></div>
+          </div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-title"><span>Tabla Comparativa</span></div>
+          <div id="stats-comparison-table"></div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-title"><span>Cinturón Lineal — Historial</span></div>
+          <div id="stats-belt-history"></div>
+        </div>
+
+        <div class="card mt-16">
+          <div class="card-title"><span>Insignias de la Temporada</span></div>
+          <div id="stats-badges"></div>
+        </div>
+      </section>
+
+      <!-- ===== SETTINGS ===== -->
+      <section id="view-settings" class="view">
+        <div class="section-head">
+          <div>
+            <h1 class="section-title">Ajustes y Nube</h1>
+            <p class="section-sub">Personaliza rivales, puntuación y sincronización en vivo con Firebase.</p>
+          </div>
+        </div>
+
+        <div class="card mb-12">
+          <div class="card-title"><span>Torneo y Rivales</span></div>
+          <form id="form-tournament" class="form-grid">
+            <div class="form-grid cols-2">
+              <div class="field">
+                <label for="cfg-tourney-name">Nombre del Torneo</label>
+                <input class="input" id="cfg-tourney-name" maxlength="80" required>
+              </div>
+              <div class="field">
+                <label for="cfg-tourney-season">Temporada</label>
+                <input class="input" id="cfg-tourney-season" maxlength="40" required>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="form-grid cols-2">
+              <div class="field" style="grid-column: 1 / -1;">
+                <label>Foto de perfil (Diego)</label>
+                <div class="photo-picker-row">
+                  <div class="settings-avatar-preview" id="cfg-p1-photo-preview"></div>
+                  <div class="stack-btns">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-p1-photo-pick">Cambiar foto</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-p1-photo-reset">Restaurar foto</button>
+                    <input type="file" id="cfg-p1-photo-input" accept="image/*" class="hidden">
+                  </div>
+                </div>
+              </div>
+              <div class="field">
+                <label for="cfg-p1-name">Nombre Jugador 1</label>
+                <input class="input" id="cfg-p1-name" maxlength="40" required>
+              </div>
+              <div class="field">
+                <label for="cfg-p1-nick">Apodo / Esquina J1</label>
+                <input class="input" id="cfg-p1-nick" maxlength="32">
+              </div>
+              <div class="field">
+                <label for="cfg-p1-avatar">Iniciales / Emoji J1</label>
+                <input class="input" id="cfg-p1-avatar" maxlength="8">
+              </div>
+              <div class="field">
+                <label for="cfg-p1-color">Color J1</label>
+                <div class="color-row">
+                  <input type="color" class="color-input" id="cfg-p1-color" value="#C8323F">
+                  <span class="field-hint">Esquina Roja</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="form-grid cols-2">
+              <div class="field" style="grid-column: 1 / -1;">
+                <label>Foto de perfil (Álvaro)</label>
+                <div class="photo-picker-row">
+                  <div class="settings-avatar-preview" id="cfg-p2-photo-preview"></div>
+                  <div class="stack-btns">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-p2-photo-pick">Cambiar foto</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-p2-photo-reset">Restaurar foto</button>
+                    <input type="file" id="cfg-p2-photo-input" accept="image/*" class="hidden">
+                  </div>
+                </div>
+              </div>
+              <div class="field">
+                <label for="cfg-p2-name">Nombre Jugador 2</label>
+                <input class="input" id="cfg-p2-name" maxlength="40" required>
+              </div>
+              <div class="field">
+                <label for="cfg-p2-nick">Apodo / Esquina J2</label>
+                <input class="input" id="cfg-p2-nick" maxlength="32">
+              </div>
+              <div class="field">
+                <label for="cfg-p2-avatar">Iniciales / Emoji J2</label>
+                <input class="input" id="cfg-p2-avatar" maxlength="8">
+              </div>
+              <div class="field">
+                <label for="cfg-p2-color">Color J2</label>
+                <div class="color-row">
+                  <input type="color" class="color-input" id="cfg-p2-color" value="#3B9AD9">
+                  <span class="field-hint">Esquina Azul</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="form-grid cols-2">
+              <div class="field" style="grid-column: 1 / -1;">
+                <label>Perfil de Árbitro Oficial</label>
+                <div class="photo-picker-row">
+                  <div class="settings-avatar-preview" id="cfg-ref-photo-preview"></div>
+                  <div class="stack-btns">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-ref-photo-pick">Cambiar foto</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-ref-photo-reset">Restaurar foto</button>
+                    <input type="file" id="cfg-ref-photo-input" accept="image/*" class="hidden">
+                  </div>
+                </div>
+              </div>
+              <div class="field">
+                <label for="cfg-ref-name">Nombre Árbitro</label>
+                <input class="input" id="cfg-ref-name" maxlength="40" required>
+              </div>
+              <div class="field">
+                <label for="cfg-ref-nick">Rol / Apodo Árbitro</label>
+                <input class="input" id="cfg-ref-nick" maxlength="32">
+              </div>
+              <div class="field">
+                <label for="cfg-ref-avatar">Iniciales Árbitro</label>
+                <input class="input" id="cfg-ref-avatar" maxlength="8">
+              </div>
+              <div class="field">
+                <label for="cfg-ref-color">Color Distintivo</label>
+                <div class="color-row">
+                  <input type="color" class="color-input" id="cfg-ref-color" value="#C9A24B">
+                  <span class="field-hint">Dorado Oficial</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="form-grid cols-4">
+              <div class="field">
+                <label for="cfg-score-win">Victoria</label>
+                <input type="number" min="0" max="50" class="input" id="cfg-score-win" required>
+              </div>
+              <div class="field">
+                <label for="cfg-score-draw">Empate</label>
+                <input type="number" min="0" max="50" class="input" id="cfg-score-draw" required>
+              </div>
+              <div class="field">
+                <label for="cfg-score-loss">Derrota</label>
+                <input type="number" min="0" max="50" class="input" id="cfg-score-loss" required>
+              </div>
+              <div class="field">
+                <label for="cfg-score-bonus">Bonus Hazaña</label>
+                <input type="number" min="0" max="50" class="input" id="cfg-score-bonus" required>
+              </div>
+            </div>
+            <div class="form-grid cols-2">
+              <div class="field">
+                <label for="cfg-score-allin-limit">Comodines All-In por jugador</label>
+                <input type="number" min="0" max="20" class="input" id="cfg-score-allin-limit" required>
+              </div>
+              <div class="field">
+                <label for="cfg-score-allin-penalty">Penalización al perder All-In (-pts)</label>
+                <input type="number" min="0" max="20" class="input" id="cfg-score-allin-penalty" required>
+              </div>
+            </div>
+            <p class="field-hint">Las Pruebas Reina multiplican por x2 los puntos base. El All-In dobla los puntos base si ganas y resta la penalización si pierdes.</p>
+
+            <div>
+              <button type="submit" class="btn btn-primary">Guardar configuración</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card mb-12" id="cloud-settings-card">
+          <div class="card-title">
+            <span>Nube en Tiempo Real (Firebase)</span>
+            <span class="tag" id="cloud-state-tag">Desconectado</span>
+          </div>
+          <p class="section-sub mb-12">Conecta vuestro proyecto gratuito de Firebase Firestore para que todo se sincronice al instante entre ambos móviles.</p>
+
+          <div class="field mb-12">
+            <label for="fb-config-input">Configuración Firebase (JSON o snippet de Firebase Console)</label>
+            <textarea class="textarea" id="fb-config-input" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'></textarea>
+            <div class="stack-btns mt-12">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-save-fb-config">Guardar config Firebase</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-fb-config">Borrar config</button>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="form-grid cols-2 mt-12">
+            <div class="field">
+              <label for="fb-room-id">Código de Sala</label>
+              <input class="input" id="fb-room-id" placeholder="ej: pablo-vs-lucas-2026" maxlength="48">
+            </div>
+            <div class="field">
+              <label for="fb-room-pin">PIN secreto (mín. 4)</label>
+              <input type="password" class="input" id="fb-room-pin" placeholder="••••" minlength="4" maxlength="24">
+            </div>
+          </div>
+
+          <div class="stack-btns mt-12">
+            <button type="button" class="btn btn-cyan btn-sm" id="btn-create-room">Crear sala y subir datos</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-join-room">Unirme a sala</button>
+            <button type="button" class="btn btn-danger btn-sm hidden" id="btn-disconnect-room">Desconectar</button>
+          </div>
+
+          <div id="invite-link-wrap" class="mt-16 hidden">
+            <label class="field-hint" style="display:block;margin-bottom:6px;font-weight:700;text-transform:uppercase;">Enlace de invitación para tu rival</label>
+            <div class="invite-box" id="invite-link-box"></div>
+            <div class="stack-btns mt-12">
+              <button type="button" class="btn btn-gold btn-sm" id="btn-copy-invite">Copiar enlace</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-sync-catalog-cloud">Sincronizar 100 pruebas a la nube</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Datos y Respaldo</span></div>
+          <div class="stack-btns">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-load-demo">Cargar demo (8 duelos)</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-export-json">Exportar JSON</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-import-json">Importar JSON</button>
+            <input type="file" id="import-file-input" accept="application/json" class="hidden">
+            <button type="button" class="btn btn-danger btn-sm" id="btn-reset-season">Reiniciar resultados</button>
+          </div>
+          <p class="field-hint mt-12">Usa "Cargar demo" si quieres ver al instante cómo quedan el radar, la telemetría y las insignias antes de empezar vuestro torneo real.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===== MODAL: LOG / EDIT RESULT ===== -->
+  <div class="modal-backdrop" id="modal-result">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-result-title">
+      <div class="modal-head">
+        <div class="modal-title" id="modal-result-title">Registrar Resultado</div>
+        <button type="button" class="modal-close" data-close="modal-result" aria-label="Cerrar">×</button>
+      </div>
+      <form id="form-result">
+        <div class="modal-body">
+          <input type="hidden" id="res-id">
+
+          <div class="form-grid cols-2">
+            <div class="field">
+              <label for="res-challenge">Prueba</label>
+              <select class="select" id="res-challenge" required></select>
+            </div>
+            <div class="field">
+              <label for="res-date">Fecha</label>
+              <input type="date" class="input" id="res-date" required>
+            </div>
+          </div>
+
+          <div id="res-challenge-rules" class="field-hint"></div>
+
+          <div class="form-grid cols-2">
+            <div class="field">
+              <label for="res-p1-val" id="res-p1-label">Marca J1</label>
+              <input class="input" id="res-p1-val" maxlength="40" placeholder="Marca o marcador">
+            </div>
+            <div class="field">
+              <label for="res-p2-val" id="res-p2-label">Marca J2</label>
+              <input class="input" id="res-p2-val" maxlength="40" placeholder="Marca o marcador">
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Ganador oficial <span id="res-auto-hint" class="text-gold"></span></label>
+            <div class="seg-group" id="res-winner-group">
+              <button type="button" class="seg-btn" data-winner="p1" id="win-btn-p1">J1</button>
+              <button type="button" class="seg-btn" data-winner="draw" id="win-btn-draw">Empate</button>
+              <button type="button" class="seg-btn" data-winner="p2" id="win-btn-p2">J2</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Bonus por Hazaña (+<span id="res-bonus-amount">1</span> pt)</label>
+            <div class="ch-bonus" id="res-bonus-hint-box">Criterio de hazaña</div>
+            <div class="seg-group cols-4" id="res-bonus-group">
+              <button type="button" class="seg-btn" data-bonus="none">Ninguno</button>
+              <button type="button" class="seg-btn" data-bonus="p1" id="bonus-btn-p1">J1</button>
+              <button type="button" class="seg-btn" data-bonus="p2" id="bonus-btn-p2">J2</button>
+              <button type="button" class="seg-btn" data-bonus="both">Ambos</button>
+            </div>
+            <input class="input" id="res-bonus-reason" maxlength="200" placeholder="Detalle opcional de la hazaña (ej: Sub-13s, remontada 0-2...)">
+          </div>
+
+          <div class="field">
+            <label>Comodín All-In (Doble o Nada) <span id="res-allin-hint" class="text-gold"></span></label>
+            <div class="seg-group cols-4" id="res-allin-group">
+              <button type="button" class="seg-btn" data-allin="none">Ninguno</button>
+              <button type="button" class="seg-btn" data-allin="p1" id="allin-btn-p1">Diego</button>
+              <button type="button" class="seg-btn" data-allin="p2" id="allin-btn-p2">Álvaro</button>
+              <button type="button" class="seg-btn" data-allin="both">Ambos</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="res-notes">Crónica y observaciones</label>
+            <textarea class="textarea" id="res-notes" maxlength="500" placeholder="Condiciones, desarrollo del enfrentamiento, incidencias..."></textarea>
+          </div>
+
+          <div class="field">
+            <label for="res-evidence-url">Evidencia (enlace o foto opcional)</label>
+            <input type="url" class="input" id="res-evidence-url" maxlength="300" placeholder="https://www.strava.com/... o enlace a vídeo/captura">
+            <div class="stack-btns mt-12">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-res-evidence-pick">Adjuntar foto</button>
+              <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-res-evidence-clear">Quitar foto</button>
+              <input type="file" id="res-evidence-file" accept="image/*" class="hidden">
+            </div>
+            <img id="res-evidence-preview" class="evidence-thumb hidden" alt="Vista previa de evidencia">
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="res-is-rematch">
+            <span>Marcar como revancha oficial</span>
+          </label>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="res-confirmed">
+            <span>Resultado ya validado por ambos jugadores</span>
+          </label>
+
+          <div class="referee-verdict-box" id="res-referee-section">
+            <label style="font-size:10.5px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--gold);">Sello del Árbitro Oficial</label>
+            <div class="seg-group" id="res-ref-status-group">
+              <button type="button" class="seg-btn" data-refstatus="none">Sin sello</button>
+              <button type="button" class="seg-btn" data-refstatus="verified">Validado</button>
+              <button type="button" class="seg-btn" data-refstatus="disputed">Impugnado</button>
+            </div>
+            <input class="input" id="res-ref-note" maxlength="200" placeholder="Nota del árbitro (opcional, ej: crono verificado en vídeo...)">
+          </div>
+
+          <div class="preview-strip" id="res-points-preview"></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-danger btn-sm hidden" id="btn-delete-result">Eliminar</button>
+          <button type="button" class="btn btn-ghost" data-close="modal-result">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar resultado</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== MODAL: CREATE / EDIT CHALLENGE ===== -->
+  <div class="modal-backdrop" id="modal-challenge">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-challenge-title">
+      <div class="modal-head">
+        <div class="modal-title" id="modal-challenge-title">Nueva Prueba</div>
+        <button type="button" class="modal-close" data-close="modal-challenge" aria-label="Cerrar">×</button>
+      </div>
+      <form id="form-challenge">
+        <div class="modal-body">
+          <input type="hidden" id="ch-id">
+          <div class="form-grid cols-2">
+            <div class="field">
+              <label for="ch-name">Nombre de la prueba</label>
+              <input class="input" id="ch-name" maxlength="80" placeholder="ej: Carrera en karts" required>
+            </div>
+            <div class="field">
+              <label for="ch-icon">Emoji / Icono</label>
+              <input class="input" id="ch-icon" maxlength="8" value="🏆" required>
+            </div>
+          </div>
+
+          <div class="form-grid cols-2">
+            <div class="field">
+              <label for="ch-category">Categoría</label>
+              <select class="select" id="ch-category" required></select>
+            </div>
+            <div class="field">
+              <label for="ch-multiplier">Peso en la clasificación</label>
+              <select class="select" id="ch-multiplier">
+                <option value="1">Estándar (x1)</option>
+                <option value="2">Prueba Reina (x2)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-grid cols-2">
+            <div class="field">
+              <label for="ch-metric-type">Tipo de medición</label>
+              <select class="select" id="ch-metric-type" required></select>
+            </div>
+            <div class="field">
+              <label for="ch-unit">Unidad</label>
+              <input class="input" id="ch-unit" maxlength="24" placeholder="ej: mm:ss, pts, goles, sets">
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="ch-rules">Reglas oficiales</label>
+            <textarea class="textarea" id="ch-rules" maxlength="400" placeholder="Condiciones para que sea justa (intentos, tiempo, material...)"></textarea>
+          </div>
+
+          <div class="field">
+            <label for="ch-bonus-hint">Condición de Bonus Hazaña (+1)</label>
+            <input class="input" id="ch-bonus-hint" maxlength="240" placeholder="ej: Ganar por +5 goles o bajar de 20:00 min">
+          </div>
+
+          <div class="field">
+            <label for="ch-handicap">Hándicap pactado (opcional)</label>
+            <input class="input" id="ch-handicap" maxlength="160" placeholder="ej: +10s de ventaja, salida 2m detrás, equipo 4★ vs 5★...">
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-danger btn-sm hidden" id="btn-delete-challenge">Eliminar prueba</button>
+          <button type="button" class="btn btn-ghost" data-close="modal-challenge">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar prueba</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== MODAL: DRAW / ROULETTE ===== -->
+  <div class="modal-backdrop" id="modal-roulette">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-roulette-title">
+      <div class="modal-head">
+        <div class="modal-title" id="modal-roulette-title">Sorteo de Prueba</div>
+        <button type="button" class="modal-close" data-close="modal-roulette" aria-label="Cerrar">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="roulette-cat">Filtrar pendientes por categoría</label>
+          <select class="select" id="roulette-cat">
+            <option value="all">Todas las pendientes</option>
+          </select>
+        </div>
+
+        <div class="roulette-stage" id="roulette-stage">
+          <div class="roulette-icon-wrap" id="roulette-emoji">
+            <svg class="ico ico-lg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2"/><circle cx="15.5" cy="15.5" r="1.2"/><circle cx="12" cy="12" r="1.2"/></svg>
+          </div>
+          <div class="roulette-name" id="roulette-name">Siguiente enfrentamiento</div>
+          <div class="roulette-meta" id="roulette-meta">Pulsa sortear para elegir una disciplina pendiente.</div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close="modal-roulette">Cerrar</button>
+        <button type="button" class="btn btn-gold" id="btn-spin-roulette">Sortear</button>
+        <button type="button" class="btn btn-primary hidden" id="btn-roulette-log">Registrar esta</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== MODAL: JOIN INVITE ===== -->
+  <div class="modal-backdrop" id="modal-invite">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-invite-title">
+      <div class="modal-head">
+        <div class="modal-title" id="modal-invite-title">Unirse a Sala</div>
+        <button type="button" class="modal-close" data-close="modal-invite" aria-label="Cerrar">×</button>
+      </div>
+      <form id="form-invite">
+        <div class="modal-body">
+          <p class="section-sub">Tu rival te ha enviado una invitación para sincronizar el torneo en tiempo real. Introduce el PIN secreto de la sala:</p>
+          <div class="field">
+            <label for="invite-room-input">Sala</label>
+            <input class="input" id="invite-room-input" readonly>
+          </div>
+          <div class="field">
+            <label for="invite-pin-input">PIN secreto</label>
+            <input type="password" class="input" id="invite-pin-input" placeholder="Introduce el PIN" required minlength="4">
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close="modal-invite">Ahora no</button>
+          <button type="submit" class="btn btn-cyan">Entrar al torneo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== MODAL: CHALLENGE DETAIL / H2H & PRs ===== -->
+  <div class="modal-backdrop" id="modal-challenge-detail">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-ch-title">
+      <div class="modal-head">
+        <div class="modal-title" id="detail-ch-title">Ficha de Disciplina</div>
+        <button type="button" class="modal-close" data-close="modal-challenge-detail" aria-label="Cerrar">×</button>
+      </div>
+      <div class="modal-body" id="detail-ch-body"></div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-detail-edit">Editar prueba</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-detail-schedule">Programar</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-detail-log">+ Registrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== MODAL: SCHEDULE CHALLENGE ===== -->
+  <div class="modal-backdrop" id="modal-schedule">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-schedule-title">
+      <div class="modal-head">
+        <div class="modal-title" id="modal-schedule-title">Programar Desafío</div>
+        <button type="button" class="modal-close" data-close="modal-schedule" aria-label="Cerrar">×</button>
+      </div>
+      <form id="form-schedule">
+        <div class="modal-body">
+          <div class="field">
+            <label for="sch-challenge">Disciplina</label>
+            <select class="select" id="sch-challenge" required></select>
+          </div>
+          <div class="form-grid cols-2">
+            <div class="field">
+              <label for="sch-datetime">Fecha y hora</label>
+              <input type="datetime-local" class="input" id="sch-datetime" required>
+            </div>
+            <div class="field">
+              <label for="sch-location">Sede / Lugar</label>
+              <input class="input" id="sch-location" maxlength="80" placeholder="ej: Club Tenis, Karting, Casa...">
+            </div>
+          </div>
+          <div class="form-grid cols-2">
+            <div class="field">
+              <label for="sch-challenger">Quién lanza el reto</label>
+              <select class="select" id="sch-challenger">
+                <option value="both">Mutuo acuerdo</option>
+                <option value="p1">Diego</option>
+                <option value="p2">Álvaro</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sch-allin">All-In activado antes del duelo</label>
+              <select class="select" id="sch-allin">
+                <option value="none">Ninguno</option>
+                <option value="p1">Diego</option>
+                <option value="p2">Álvaro</option>
+                <option value="both">Ambos</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="sch-handicap">Hándicap pactado (opcional)</label>
+            <input class="input" id="sch-handicap" maxlength="160" placeholder="ej: 2 juegos de ventaja, 1 intento extra...">
+          </div>
+          <div class="field">
+            <label for="sch-notes">Notas previas</label>
+            <textarea class="textarea" id="sch-notes" maxlength="200" placeholder="Condiciones acordadas antes de empezar..."></textarea>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-danger btn-sm hidden" id="btn-cancel-schedule">Cancelar desafío</button>
+          <button type="button" class="btn btn-ghost" data-close="modal-schedule">Cerrar</button>
+          <button type="submit" class="btn btn-gold">Guardar cartelera</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== MODAL: FIGHT POSTER PNG ===== -->
+  <div class="modal-backdrop" id="modal-poster">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-poster-title">
+      <div class="modal-head">
+        <div class="modal-title" id="modal-poster-title">Cartelera Compartible</div>
+        <button type="button" class="modal-close" data-close="modal-poster" aria-label="Cerrar">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="seg-group" id="poster-mode-group">
+          <button type="button" class="seg-btn active" data-poster-mode="overview">General</button>
+          <button type="button" class="seg-btn" data-poster-mode="latest">Último duelo</button>
+          <button type="button" class="seg-btn" data-poster-mode="scheduled">Próximo reto</button>
+        </div>
+        <div class="poster-preview-wrap">
+          <canvas id="poster-canvas" width="1080" height="1350"></canvas>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close="modal-poster">Cerrar</button>
+        <button type="button" class="btn btn-secondary" id="btn-poster-copy">Copiar imagen</button>
+        <button type="button" class="btn btn-gold" id="btn-poster-download">Descargar PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== MODAL: EVIDENCE VIEWER ===== -->
+  <div class="modal-backdrop" id="modal-evidence">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-evidence-title">
+      <div class="modal-head">
+        <div class="modal-title" id="modal-evidence-title">Evidencia Oficial</div>
+        <button type="button" class="modal-close" data-close="modal-evidence" aria-label="Cerrar">×</button>
+      </div>
+      <div class="modal-body" id="evidence-modal-body"></div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-primary" data-close="modal-evidence">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script defer src="firebase-config.js"></script>
+  <script defer src="avatars-data.js"></script>
+  <script defer src="catalog.js"></script>
+  <script defer src="scoring.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="poster.js"></script>
+  <script defer src="firebase-sync.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>

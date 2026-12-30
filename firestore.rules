@@ -1,0 +1,521 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following Cloud Firestore data structures
+// for the "Who is Best Bighead" head-to-head tournament app:
+//
+// Collection: tournaments/{roomId}
+// Document ID: roomId (known room code; listing is explicitly disabled)
+// Fields (required keys below, optional 'nextChallenge' and 'referee', no extra fields allowed):
+//   - name: string (1..80 chars) - tournament display name
+//   - season: string (1..40 chars) - season label
+//   - pinHash: string (exact 64 chars, ^[0-9a-f]{64}$) - lowercase hex SHA-256 of room PIN
+//             (only the owner may modify on update)
+//   - ownerUid: string (1..128 chars, immutable) - Firebase Auth UID of creator
+//   - players: map with exact keys ['p1', 'p2'], each containing required keys
+//              ['name', 'nickname', 'avatar', 'color'] and optional ['photo']:
+//       - name: string (1..40 chars)
+//       - nickname: string (0..32 chars)
+//       - avatar: string (1..8 chars)
+//       - color: string (4..20 chars)
+//       - photo: string (optional, 0..256 chars)
+//   - scoring: map with required keys ['win', 'draw', 'loss', 'bonus'] and
+//              optional keys ['allInLimit', 'allInPenalty']:
+//       - win, draw, loss, bonus: int|float (0..50)
+//       - allInLimit: int|float (optional, 0..20)
+//       - allInPenalty: int|float (optional, 0..20)
+//   - nextChallenge: map|null (optional) - when non-null, exact keys
+//                    ['challengeId', 'scheduledAt', 'location', 'challenger',
+//                     'allInBy', 'handicapNote', 'notes']:
+//       - challengeId: string (1..80 chars)
+//       - scheduledAt: string (4..32 chars)
+//       - location: string (0..80 chars)
+//       - challenger: string ('p1' | 'p2' | 'both')
+//       - allInBy: string ('none' | 'p1' | 'p2' | 'both')
+//       - handicapNote: string (0..160 chars)
+//       - notes: string (0..200 chars)
+//   - referee: map (optional) - same schema as a player entry (required keys
+//              ['name', 'nickname', 'avatar', 'color'], optional ['photo'] 0..256 chars)
+//   - createdAt: int (>= 0, immutable) - epoch ms timestamp
+//   - updatedAt: int (>= 0) - epoch ms timestamp
+//   - updatedBy: string (0..80 chars) - label of last editor
+//
+// Subcollection: tournaments/{roomId}/members/{uid}
+// Document ID: uid (Firebase Auth UID of the member)
+// Fields (all required, no extra fields allowed, updates forbidden):
+//   - uid: string (must equal path {uid})
+//   - role: string ('owner' | 'member'; 'owner' allowed only if tournaments/{roomId}.ownerUid == auth.uid)
+//   - pinHash: string (exact 64 chars, ^[0-9a-f]{64}$, must match parent tournament pinHash)
+//   - joinedAt: int (>= 0) - epoch ms timestamp
+// Note: pinHash is stored only to verify join requests server-side and is never
+//       readable by non-members (only room members who already supplied the matching
+//       pinHash or the owning user checking their own doc can get it).
+//
+// Subcollection: tournaments/{roomId}/challenges/{challengeId}
+// Document ID: challengeId (matches field `id`)
+// Fields (required keys below, optional 'handicap', no extra fields allowed):
+//   - id: string (1..80 chars, immutable, must equal path {challengeId})
+//   - name: string (1..80 chars)
+//   - category: string ('fisico' | 'deportes' | 'motor_gaming' | 'mesa' | 'intelectual' | 'azar')
+//   - icon: string (1..16 chars)
+//   - metricType: string ('time_lower' | 'time_higher' | 'score_higher' | 'score_lower' | 'match' | 'winner_only')
+//   - unit: string (0..24 chars)
+//   - multiplier: int|float (1 or 2)
+//   - rules: string (0..400 chars)
+//   - bonusHint: string (0..240 chars)
+//   - isCustom: bool
+//   - updatedAt: int (>= 0) - epoch ms timestamp
+//   - handicap: string (optional, 0..160 chars)
+//
+// Subcollection: tournaments/{roomId}/results/{resultId}
+// Document ID: resultId (matches field `id`)
+// Fields (required keys below, optional 'allInBy', 'evidenceUrl', 'refereeStatus', 'refereeNote', no extra fields allowed):
+//   - id: string (1..80 chars, immutable, must equal path {resultId})
+//   - challengeId: string (1..80 chars)
+//   - playedAt: string (4..32 chars, YYYY-MM-DD or ISO string)
+//   - p1Value: string (0..40 chars)
+//   - p2Value: string (0..40 chars)
+//   - winner: string ('p1' | 'p2' | 'draw')
+//   - bonusTo: string ('none' | 'p1' | 'p2' | 'both')
+//   - bonusReason: string (0..200 chars)
+//   - notes: string (0..500 chars)
+//   - loggedBy: string ('p1' | 'p2' | 'ref')
+//   - confirmedByRival: bool
+//   - isRematch: bool
+//   - createdAt: int (>= 0, immutable) - epoch ms timestamp
+//   - updatedAt: int (>= 0) - epoch ms timestamp
+//   - allInBy: string (optional, 'none' | 'p1' | 'p2' | 'both')
+//   - evidenceUrl: string (optional, 0..300 chars)
+//   - refereeStatus: string (optional, 'none' | 'verified' | 'disputed')
+//   - refereeNote: string (optional, 0..200 chars)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated (including anonymous auth if enabled)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user is a verified member of the tournament room
+    function isMember(roomId) {
+      return request.auth != null &&
+             exists(/databases/$(database)/documents/tournaments/$(roomId)/members/$(request.auth.uid));
+    }
+
+    // Check if the authenticated user is the owner of an existing tournament room
+    function isTournamentOwner(roomId) {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/tournaments/$(roomId)) &&
+             get(/databases/$(database)/documents/tournaments/$(roomId)).data.ownerUid == request.auth.uid;
+    }
+
+    // Check if the parent tournament exists after the current write/batch commits
+    function tournamentExistsAfter(roomId) {
+      return existsAfter(/databases/$(database)/documents/tournaments/$(roomId));
+    }
+
+    // Enforce exact key allowlist + required keys on a map
+    function hasExactKeys(data, keys) {
+      return data is map &&
+             data.keys().hasAll(keys) &&
+             data.keys().hasOnly(keys);
+    }
+
+    // Validate string type and inclusive character length bounds
+    function isValidString(val, minLen, maxLen) {
+      return val is string &&
+             val.size() >= minLen &&
+             val.size() <= maxLen;
+    }
+
+    // Validate epoch millisecond integer timestamp (non-negative)
+    function isValidEpochMs(val) {
+      return val is int && val >= 0;
+    }
+
+    // Validate lowercase hex SHA-256 hash (exact length 64)
+    function isValidPinHash(hash) {
+      return hash is string &&
+             hash.size() == 64 &&
+             hash.matches('^[0-9a-f]{64}$');
+    }
+
+    // Validate scoring numeric field (int or float within safe bounds 0..50)
+    function isValidScoreValue(val) {
+      return (val is int || val is float) &&
+             val >= 0 &&
+             val <= 50;
+    }
+
+    // Ensure specified fields have not been modified on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Verify member creation against parent tournament (supports both sequential
+    // writes and atomic writeBatch creation of tournament + owner member doc)
+    function isValidMemberAgainstTournament(tournamentData, memberData) {
+      return memberData.pinHash == tournamentData.pinHash &&
+             (memberData.role == 'member' ||
+              (memberData.role == 'owner' && tournamentData.ownerUid == request.auth.uid));
+    }
+
+    function canJoinTournament(roomId, memberData) {
+      return tournamentExistsAfter(roomId) &&
+             isValidMemberAgainstTournament(
+               getAfter(/databases/$(database)/documents/tournaments/$(roomId)).data,
+               memberData
+             );
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidPlayer(player) {
+      return player is map &&
+             player.keys().hasAll(['name', 'nickname', 'avatar', 'color']) &&
+             player.keys().hasOnly(['name', 'nickname', 'avatar', 'color', 'photo']) &&
+             isValidString(player.name, 1, 40) &&
+             isValidString(player.nickname, 0, 32) &&
+             isValidString(player.avatar, 1, 8) &&
+             isValidString(player.color, 4, 20) &&
+             (!('photo' in player) || isValidString(player.photo, 0, 256));
+    }
+
+    function isValidPlayersMap(players) {
+      return hasExactKeys(players, ['p1', 'p2']) &&
+             isValidPlayer(players.p1) &&
+             isValidPlayer(players.p2);
+    }
+
+    function isValidScoringMap(scoring) {
+      return scoring is map &&
+             scoring.keys().hasAll(['win', 'draw', 'loss', 'bonus']) &&
+             scoring.keys().hasOnly([
+               'win',
+               'draw',
+               'loss',
+               'bonus',
+               'allInLimit',
+               'allInPenalty'
+             ]) &&
+             isValidScoreValue(scoring.win) &&
+             isValidScoreValue(scoring.draw) &&
+             isValidScoreValue(scoring.loss) &&
+             isValidScoreValue(scoring.bonus) &&
+             (!('allInLimit' in scoring) ||
+              ((scoring.allInLimit is int || scoring.allInLimit is float) &&
+               scoring.allInLimit >= 0 &&
+               scoring.allInLimit <= 20)) &&
+             (!('allInPenalty' in scoring) ||
+              ((scoring.allInPenalty is int || scoring.allInPenalty is float) &&
+               scoring.allInPenalty >= 0 &&
+               scoring.allInPenalty <= 20));
+    }
+
+    function isValidNextChallenge(nc) {
+      return nc == null ||
+             (hasExactKeys(nc, [
+                'challengeId',
+                'scheduledAt',
+                'location',
+                'challenger',
+                'allInBy',
+                'handicapNote',
+                'notes'
+              ]) &&
+              isValidString(nc.challengeId, 1, 80) &&
+              isValidString(nc.scheduledAt, 4, 32) &&
+              isValidString(nc.location, 0, 80) &&
+              nc.challenger is string &&
+              nc.challenger in ['p1', 'p2', 'both'] &&
+              nc.allInBy is string &&
+              nc.allInBy in ['none', 'p1', 'p2', 'both'] &&
+              isValidString(nc.handicapNote, 0, 160) &&
+              isValidString(nc.notes, 0, 200));
+    }
+
+    function isValidTournament(data) {
+      return data is map &&
+             data.keys().hasAll([
+               'name',
+               'season',
+               'pinHash',
+               'ownerUid',
+               'players',
+               'scoring',
+               'createdAt',
+               'updatedAt',
+               'updatedBy'
+             ]) &&
+             data.keys().hasOnly([
+               'name',
+               'season',
+               'pinHash',
+               'ownerUid',
+               'players',
+               'scoring',
+               'createdAt',
+               'updatedAt',
+               'updatedBy',
+               'nextChallenge',
+               'referee'
+             ]) &&
+             isValidString(data.name, 1, 80) &&
+             isValidString(data.season, 1, 40) &&
+             isValidPinHash(data.pinHash) &&
+             isValidString(data.ownerUid, 1, 128) &&
+             isValidPlayersMap(data.players) &&
+             isValidScoringMap(data.scoring) &&
+             isValidEpochMs(data.createdAt) &&
+             isValidEpochMs(data.updatedAt) &&
+             isValidString(data.updatedBy, 0, 80) &&
+             (!('nextChallenge' in data) || isValidNextChallenge(data.nextChallenge)) &&
+             (!('referee' in data) || isValidPlayer(data.referee));
+    }
+
+    function isValidMember(data, pathUid) {
+      return hasExactKeys(data, ['uid', 'role', 'pinHash', 'joinedAt']) &&
+             data.uid is string &&
+             data.uid == pathUid &&
+             data.role is string &&
+             data.role in ['owner', 'member'] &&
+             isValidPinHash(data.pinHash) &&
+             isValidEpochMs(data.joinedAt);
+    }
+
+    function isValidChallenge(data, pathChallengeId) {
+      return data is map &&
+             data.keys().hasAll([
+               'id',
+               'name',
+               'category',
+               'icon',
+               'metricType',
+               'unit',
+               'multiplier',
+               'rules',
+               'bonusHint',
+               'isCustom',
+               'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id',
+               'name',
+               'category',
+               'icon',
+               'metricType',
+               'unit',
+               'multiplier',
+               'rules',
+               'bonusHint',
+               'isCustom',
+               'updatedAt',
+               'handicap'
+             ]) &&
+             isValidString(data.id, 1, 80) &&
+             data.id == pathChallengeId &&
+             isValidString(data.name, 1, 80) &&
+             data.category is string &&
+             data.category in ['fisico', 'deportes', 'motor_gaming', 'mesa', 'intelectual', 'azar'] &&
+             isValidString(data.icon, 1, 16) &&
+             data.metricType is string &&
+             data.metricType in [
+               'time_lower',
+               'time_higher',
+               'score_higher',
+               'score_lower',
+               'match',
+               'winner_only'
+             ] &&
+             isValidString(data.unit, 0, 24) &&
+             (data.multiplier is int || data.multiplier is float) &&
+             (data.multiplier == 1 || data.multiplier == 2) &&
+             isValidString(data.rules, 0, 400) &&
+             isValidString(data.bonusHint, 0, 240) &&
+             data.isCustom is bool &&
+             isValidEpochMs(data.updatedAt) &&
+             (!('handicap' in data) || isValidString(data.handicap, 0, 160));
+    }
+
+    function isValidResult(data, pathResultId) {
+      return data is map &&
+             data.keys().hasAll([
+               'id',
+               'challengeId',
+               'playedAt',
+               'p1Value',
+               'p2Value',
+               'winner',
+               'bonusTo',
+               'bonusReason',
+               'notes',
+               'loggedBy',
+               'confirmedByRival',
+               'isRematch',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id',
+               'challengeId',
+               'playedAt',
+               'p1Value',
+               'p2Value',
+               'winner',
+               'bonusTo',
+               'bonusReason',
+               'notes',
+               'loggedBy',
+               'confirmedByRival',
+               'isRematch',
+               'createdAt',
+               'updatedAt',
+               'allInBy',
+               'evidenceUrl',
+               'refereeStatus',
+               'refereeNote'
+             ]) &&
+             isValidString(data.id, 1, 80) &&
+             data.id == pathResultId &&
+             isValidString(data.challengeId, 1, 80) &&
+             isValidString(data.playedAt, 4, 32) &&
+             isValidString(data.p1Value, 0, 40) &&
+             isValidString(data.p2Value, 0, 40) &&
+             data.winner is string &&
+             data.winner in ['p1', 'p2', 'draw'] &&
+             data.bonusTo is string &&
+             data.bonusTo in ['none', 'p1', 'p2', 'both'] &&
+             isValidString(data.bonusReason, 0, 200) &&
+             isValidString(data.notes, 0, 500) &&
+             data.loggedBy is string &&
+             data.loggedBy in ['p1', 'p2', 'ref'] &&
+             data.confirmedByRival is bool &&
+             data.isRematch is bool &&
+             isValidEpochMs(data.createdAt) &&
+             isValidEpochMs(data.updatedAt) &&
+             (!('allInBy' in data) ||
+              (data.allInBy is string && data.allInBy in ['none', 'p1', 'p2', 'both'])) &&
+             (!('evidenceUrl' in data) || isValidString(data.evidenceUrl, 0, 300)) &&
+             (!('refereeStatus' in data) ||
+              (data.refereeStatus is string &&
+               data.refereeStatus in ['none', 'verified', 'disputed'])) &&
+             (!('refereeNote' in data) || isValidString(data.refereeNote, 0, 200));
+    }
+
+    // ===============================================================
+    // Tournaments Collection
+    // ===============================================================
+
+    match /tournaments/{roomId} {
+      // Prevent enumerating tournament rooms
+      allow list: if false;
+
+      // Allow verified members or the owner (during initial setup) to read the room
+      allow get: if isMember(roomId) ||
+                    (isAuthenticated() &&
+                     resource != null &&
+                     resource.data.ownerUid == request.auth.uid);
+
+      // Authenticated creator must assign themselves as ownerUid with valid schema
+      allow create: if isAuthenticated() &&
+                       request.resource.data.ownerUid == request.auth.uid &&
+                       isValidTournament(request.resource.data);
+
+      // Members can update room metadata; ownerUid/createdAt are immutable and
+      // only the owner may rotate pinHash
+      allow update: if isMember(roomId) &&
+                       isValidTournament(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['ownerUid', 'createdAt']) &&
+                       (request.resource.data.pinHash == resource.data.pinHash ||
+                        resource.data.ownerUid == request.auth.uid);
+
+      // Only the tournament owner can delete the room document
+      allow delete: if isAuthenticated() &&
+                       resource.data.ownerUid == request.auth.uid;
+
+      // -------------------------------------------------------------
+      // Members Subcollection (PIN-verified room membership)
+      // -------------------------------------------------------------
+      match /members/{uid} {
+        // Users can check their own membership doc; members can view peers
+        allow get: if isAuthenticated() &&
+                      (request.auth.uid == uid || isMember(roomId));
+
+        // Only room members can list the member roster
+        allow list: if isMember(roomId);
+
+        // Users can only create their own membership doc with matching PIN hash;
+        // 'owner' role is strictly restricted to the tournament's ownerUid.
+        // Uses getAfter()/existsAfter() so both sequential writes and atomic
+        // batch creation (tournament + owner member doc) work securely.
+        allow create: if isAuthenticated() &&
+                         request.auth.uid == uid &&
+                         isValidMember(request.resource.data, uid) &&
+                         canJoinTournament(roomId, request.resource.data);
+
+        // Membership records are immutable; leave/rejoin instead of updating roles
+        allow update: if false;
+
+        // Members can leave (delete their own doc) or the room owner can remove them
+        allow delete: if isAuthenticated() &&
+                         (request.auth.uid == uid || isTournamentOwner(roomId));
+      }
+
+      // -------------------------------------------------------------
+      // Challenges Subcollection
+      // -------------------------------------------------------------
+      match /challenges/{challengeId} {
+        allow read: if isMember(roomId);
+
+        allow create: if isMember(roomId) &&
+                         tournamentExistsAfter(roomId) &&
+                         isValidChallenge(request.resource.data, challengeId);
+
+        allow update: if isMember(roomId) &&
+                         tournamentExistsAfter(roomId) &&
+                         isValidChallenge(request.resource.data, challengeId) &&
+                         areImmutableFieldsUnchanged(['id']);
+
+        allow delete: if isMember(roomId);
+      }
+
+      // -------------------------------------------------------------
+      // Results Subcollection
+      // -------------------------------------------------------------
+      match /results/{resultId} {
+        allow read: if isMember(roomId);
+
+        allow create: if isMember(roomId) &&
+                         tournamentExistsAfter(roomId) &&
+                         isValidResult(request.resource.data, resultId);
+
+        allow update: if isMember(roomId) &&
+                         tournamentExistsAfter(roomId) &&
+                         isValidResult(request.resource.data, resultId) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']);
+
+        allow delete: if isMember(roomId);
+      }
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
